@@ -1,3 +1,4 @@
 <fonts>
     <font id="RidgeTime" filename="ridge.fnt" antialias="true"/>
+    <font id="RidgeLight" filename="light.fnt" antialias="true"/>
 </fonts>

@@ -40,7 +40,7 @@ class RidgeData {
         "Flurries", "Ice", "Sleet", "Mix", "Clouds", "--"
     ];
 
-    private function hhmm(hour, minute, use24) {
+    function hhmm(hour, minute, use24) {
         if (!use24) {
             hour = (hour + 11) % 12 + 1;
         }

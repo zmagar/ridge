@@ -2,6 +2,8 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
+import Toybox.Time;
+import Toybox.Time.Gregorian;
 import Toybox.WatchUi;
 
 class RidgeView extends WatchUi.WatchFace {
@@ -14,6 +16,10 @@ class RidgeView extends WatchUi.WatchFace {
 
     private var data = new RidgeData();
     private var timeFont;
+    private var lightFont;
+    private var protectScreen = false;
+    private const SHIFT_X = [-3, 3, 3, -3];
+    private const SHIFT_Y = [-4, -3, 2, 3];
     private var sleeping = false;
     private var refreshAll = true;
     private const HEART_TIP = [[125,348], [141,348], [133,357]];
@@ -24,10 +30,12 @@ class RidgeView extends WatchUi.WatchFace {
 
     function onLayout(dc as Graphics.Dc) as Void {
         timeFont = WatchUi.loadResource(Rez.Fonts.RidgeTime) as Graphics.FontType;
+        lightFont = WatchUi.loadResource(Rez.Fonts.RidgeLight) as Graphics.FontType;
     }
 
     function onEnterSleep() as Void {
         sleeping = true;
+        protectScreen = System.getDeviceSettings().requiresBurnInProtection;
     }
 
     function onExitSleep() as Void {
@@ -37,6 +45,11 @@ class RidgeView extends WatchUi.WatchFace {
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var clock = System.getClockTime();
+        if (sleeping && (protectScreen ||
+                (System has :getDisplayMode && System.getDisplayMode() == System.DISPLAY_MODE_LOW_POWER))) {
+            drawAlwaysOn(dc, clock);
+            return;
+        }
         data.refresh(clock, refreshAll);
         refreshAll = false;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
@@ -57,6 +70,32 @@ class RidgeView extends WatchUi.WatchFace {
         drawBody(dc);
         drawSteps(dc);
         drawVitals(dc);
+    }
+
+    // WatchFace supplies minute updates in sleep. Skip all sensor and weather reads.
+    private function drawAlwaysOn(dc, clock) {
+        var now = Time.now();
+        var phase = (now.value() / 60) % 4;
+        var x = 208 + SHIFT_X[phase];
+        var y = 208 + SHIFT_Y[phase];
+        var time = data.hhmm(clock.hour, clock.min, System.getDeviceSettings().is24Hour);
+        var date = Gregorian.info(now, Time.FORMAT_MEDIUM);
+        var shortDate = (date.day.toString() + " " + date.month).toUpper();
+
+        dc.setAntiAlias(false);
+        dc.setColor(LIGHT, Graphics.COLOR_BLACK);
+        dc.clear();
+        label(dc, x, y - 15, lightFont, time, LIGHT);
+        label(dc, x, y + 32, Graphics.FONT_XTINY, shortDate, GREY);
+
+        // Overlapping glyphs can survive a shift. Blank every fourth row of
+        // the text region. SHIFT_Y covers all four residues modulo 4, so
+        // each physical row goes black at least once every four minutes.
+        dc.setPenWidth(1);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        for (var row = y - 52; row <= y + 52; row += 4) {
+            dc.drawLine(x - 110, row, x + 110, row);
+        }
     }
 
     private function label(dc, x, y, font, text, color) {
