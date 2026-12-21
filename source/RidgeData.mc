@@ -22,6 +22,8 @@ class RidgeData {
     var batteryText = "--";
 
     private var lastMinute = null;
+    private var last24Hour = null;
+    private var lastTemperatureUnits = null;
     private var lastRead = null;
     private var lastHeart = null;
     private var liveAt = null;
@@ -51,9 +53,13 @@ class RidgeData {
         var now = Time.now();
         var stamp = now.value();
         var minute = stamp / 60;
-        if (force || minute != lastMinute) {
+        // Device preferences can change independently of the app settings callback.
+        var settings = System.getDeviceSettings();
+        if (force || minute != lastMinute || settings.is24Hour != last24Hour ||
+                settings.temperatureUnits != lastTemperatureUnits) {
             lastMinute = minute;
-            var settings = System.getDeviceSettings();
+            last24Hour = settings.is24Hour;
+            lastTemperatureUnits = settings.temperatureUnits;
             var date = Gregorian.info(now, Time.FORMAT_MEDIUM);
             dateText = (date.day_of_week + " " + date.day + " " + date.month).toUpper();
             timeText = hhmm(clock.hour, clock.min, settings.is24Hour);
