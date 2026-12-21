@@ -1,3 +1,15 @@
 <strings>
     <string id="AppName">Ridge</string>
+    <string id="AccentTitle">Accent color</string>
+    <string id="Amber">Amber</string>
+    <string id="Teal">Teal</string>
+    <string id="Lime">Lime</string>
+    <string id="IceBlue">Ice blue</string>
+    <string id="Rose">Rose</string>
+    <string id="WeatherTitle">Show weather</string>
+    <string id="SecondsTitle">Show seconds</string>
+    <string id="BottomTitle">Bottom line</string>
+    <string id="Both">Heart rate + battery</string>
+    <string id="HeartOnly">Heart rate only</string>
+    <string id="BatteryOnly">Battery only</string>
 </strings>

@@ -1,3 +1,4 @@
+import Toybox.Application.Properties;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
@@ -8,7 +9,14 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 class RidgeView extends WatchUi.WatchFace {
-    private const ACCENT = 0xFFAA00;
+    // Order matches the AccentColor list in settings.xml.
+    private const COLORS = [0xFFAA00, 0x28DAC6, 0xBAF548, 0x86D8FF, 0xFF789D];
+    private var accent;
+    private var showWeather;
+    private var showSeconds;
+    private var bottomLine;
+    private const HEART_ONLY = 1;
+    private const BATTERY_ONLY = 2;
     private const LIGHT = 0xD6DADE;
     private const GREY = 0x9CA4AD;
     private const DIM = 0x41474E;
@@ -34,9 +42,21 @@ class RidgeView extends WatchUi.WatchFace {
     private var shownSecond;
     private var secondsX;
     private const HEART_TIP = [[125,348], [141,348], [133,357]];
+    private const CENTER_HEART_TIP = [[180,348], [196,348], [188,357]];
 
     function initialize() {
         WatchFace.initialize();
+        loadSettings();
+    }
+
+    function loadSettings() as Void {
+        var index = Properties.getValue("AccentColor");
+        accent = index >= 0 && index < COLORS.size() ? COLORS[index] : COLORS[0];
+        showWeather = Properties.getValue("ShowWeather");
+        showSeconds = Properties.getValue("ShowSeconds");
+        bottomLine = Properties.getValue("BottomLine");
+        // Bypass the partial animation redraw so hidden fields are erased immediately.
+        refreshAll = true;
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -99,7 +119,7 @@ class RidgeView extends WatchUi.WatchFace {
         if (data.progress != null && data.progress > 0) {
             extendSteps(dc, data.progress * amount);
         }
-        if (clock.sec != shownSecond) {
+        if (showSeconds && clock.sec != shownSecond) {
             dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
             dc.fillRectangle(secondsX - 20, 195, 40, 42);
             drawSeconds(dc, clock.sec);
@@ -116,7 +136,7 @@ class RidgeView extends WatchUi.WatchFace {
             drawAlwaysOn(dc, clock);
             return;
         }
-        if (wakeStart != null && clock.min == shownMinute) {
+        if (!refreshAll && wakeStart != null && clock.min == shownMinute) {
             drawWakeFrame(dc, clock);
             return;
         }
@@ -135,12 +155,12 @@ class RidgeView extends WatchUi.WatchFace {
         dc.setAntiAlias(true);
         drawSun(dc);
         label(dc, 208, 75, Graphics.FONT_TINY, data.dateText, LIGHT);
-        if (data.weatherText != "") {
+        if (showWeather && data.weatherText != "") {
             label(dc, 208, 110, Graphics.FONT_XTINY, data.weatherText, GREY);
         }
 
         label(dc, 204, 190, timeFont, data.timeText, Graphics.COLOR_WHITE);
-        if (!sleeping) {
+        if (!sleeping && showSeconds) {
             secondsX = 226 + dc.getTextWidthInPixels(data.timeText, timeFont) / 2;
             drawSeconds(dc, clock.sec);
         }
@@ -156,7 +176,7 @@ class RidgeView extends WatchUi.WatchFace {
 
     private function drawSeconds(dc, second) {
         shownSecond = second;
-        label(dc, secondsX, 216, Graphics.FONT_TINY, second.format("%02d"), ACCENT);
+        label(dc, secondsX, 216, Graphics.FONT_TINY, second.format("%02d"), accent);
     }
 
     // WatchFace supplies minute updates in sleep. Skip all sensor and weather reads.
@@ -200,7 +220,7 @@ class RidgeView extends WatchUi.WatchFace {
         var angle = (150 - 120 * fraction) * Math.PI / 180;
         sunX = (208 + 181 * Math.cos(angle)).toNumber();
         sunY = (208 - 181 * Math.sin(angle)).toNumber();
-        dc.setColor(ACCENT, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(sunX, sunY, 6);
     }
 
@@ -220,7 +240,7 @@ class RidgeView extends WatchUi.WatchFace {
         var color = LIGHT;
         label(dc, 141, 271, Graphics.FONT_XTINY, "BODY", GREY);
         if (level != null) {
-            color = level >= 60 ? ACCENT : (level < 25 ? LOW : LIGHT);
+            color = level >= 60 ? accent : (level < 25 ? LOW : LIGHT);
             dc.setColor(DIM, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(91, 264, 6, 48);
             var height = Math.round(level * 0.48);
@@ -235,7 +255,7 @@ class RidgeView extends WatchUi.WatchFace {
     private function extendSteps(dc, fraction) {
         dc.setPenWidth(3);
         if (fraction >= 1) {
-            dc.setColor(ACCENT, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(accent, Graphics.COLOR_TRANSPARENT);
             dc.drawCircle(276, 289, 49);
         } else if (fraction > 0) {
             var degrees = 1 + (358 * fraction).toNumber();
@@ -267,13 +287,19 @@ class RidgeView extends WatchUi.WatchFace {
 
     private function drawVitals(dc) {
         dc.setColor(GREY, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(129, 347, 5);
-        dc.fillCircle(137, 347, 5);
-        dc.fillPolygon(HEART_TIP);
-        dc.setPenWidth(2);
-        dc.drawRectangle(211, 344, 19, 11);
-        dc.fillRectangle(232, 347, 2, 5);
-        label(dc, 169, 350, Graphics.FONT_XTINY, data.heartText, GREY);
-        label(dc, 267, 350, Graphics.FONT_XTINY, data.batteryText, GREY);
+        if (bottomLine != BATTERY_ONLY) {
+            var heartX = bottomLine == HEART_ONLY ? 188 : 133;
+            dc.fillCircle(heartX - 4, 347, 5);
+            dc.fillCircle(heartX + 4, 347, 5);
+            dc.fillPolygon(bottomLine == HEART_ONLY ? CENTER_HEART_TIP : HEART_TIP);
+            label(dc, heartX + 36, 350, Graphics.FONT_XTINY, data.heartText, GREY);
+        }
+        if (bottomLine != HEART_ONLY) {
+            var batteryX = bottomLine == BATTERY_ONLY ? 169 : 211;
+            dc.setPenWidth(2);
+            dc.drawRectangle(batteryX, 344, 19, 11);
+            dc.fillRectangle(batteryX + 21, 347, 2, 5);
+            label(dc, batteryX + 56, 350, Graphics.FONT_XTINY, data.batteryText, GREY);
+        }
     }
 }

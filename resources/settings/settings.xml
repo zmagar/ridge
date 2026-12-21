@@ -1,0 +1,24 @@
+<settings>
+    <setting propertyKey="@Properties.AccentColor" title="@Strings.AccentTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.Amber</listEntry>
+            <listEntry value="1">@Strings.Teal</listEntry>
+            <listEntry value="2">@Strings.Lime</listEntry>
+            <listEntry value="3">@Strings.IceBlue</listEntry>
+            <listEntry value="4">@Strings.Rose</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.ShowWeather" title="@Strings.WeatherTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.ShowSeconds" title="@Strings.SecondsTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.BottomLine" title="@Strings.BottomTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.Both</listEntry>
+            <listEntry value="1">@Strings.HeartOnly</listEntry>
+            <listEntry value="2">@Strings.BatteryOnly</listEntry>
+        </settingConfig>
+    </setting>
+</settings>
