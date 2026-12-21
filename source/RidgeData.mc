@@ -16,6 +16,7 @@ class RidgeData {
     var setText = "--:--";
     var daylight = null;
     var body = null;
+    var bodyText = "--";
     var stepsText = "--";
     var progress = null;
     var heartText = "--";
@@ -24,7 +25,9 @@ class RidgeData {
     private var lastMinute = null;
     private var last24Hour = null;
     private var lastTemperatureUnits = null;
-    private var lastRead = null;
+    private var bodyOptions = { :period => 1, :order => SensorHistory.ORDER_NEWEST_FIRST };
+    private var lastSteps = null;
+    private var lastGoal = null;
     private var lastHeart = null;
     private var liveAt = null;
     private var lastHistory = null;
@@ -67,29 +70,39 @@ class RidgeData {
             weatherText = formatWeather(conditions, settings.temperatureUnits);
             readSun(conditions, now, settings.is24Hour);
 
-            var history = SensorHistory.getBodyBatteryHistory({
-                :period => 1, :order => SensorHistory.ORDER_NEWEST_FIRST
-            });
-            var sample = history == null ? null : history.next();
-            var level = sample == null ? null : sample.data;
-            body = level != null && level >= 0 && level <= 100 ? level.toNumber() : null;
             var stats = System.getSystemStats();
             var battery = stats == null ? null : stats.battery;
             batteryText = battery == null ? "--" : Math.round(battery).toNumber().toString() + "%";
         }
 
-        if (force || stamp / 5 != lastRead) {
-            lastRead = stamp / 5;
-            var info = ActivityMonitor.getInfo();
-            var steps = info == null ? null : info.steps;
-            var goal = info == null ? null : info.stepGoal;
-            stepsText = steps == null ? "--" : steps.toString();
+        readHeart(stamp, force);
+    }
+
+    // Reuse display strings until their values change.
+    function refreshGauges() as Void {
+        var history = SensorHistory.getBodyBatteryHistory(bodyOptions);
+        var sample = history == null ? null : history.next();
+        var level = sample == null ? null : sample.data;
+        var nextBody = level != null && level >= 0 && level <= 100 ? level.toNumber() : null;
+        if (nextBody != body) {
+            body = nextBody;
+            bodyText = body == null ? "--" : body.toString();
+        }
+
+        var info = ActivityMonitor.getInfo();
+        var steps = info == null ? null : info.steps;
+        var goal = info == null ? null : info.stepGoal;
+        if (steps != lastSteps || goal != lastGoal) {
+            if (steps != lastSteps) {
+                stepsText = steps == null ? "--" : steps.toString();
+            }
+            lastSteps = steps;
+            lastGoal = goal;
             progress = null;
             if (steps != null && goal != null && goal > 0) {
                 progress = steps >= goal ? 1.0 : steps * 1.0 / goal;
             }
         }
-        readHeart(stamp, force);
     }
 
     private function readHeart(stamp, force) {
