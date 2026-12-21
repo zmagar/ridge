@@ -4,6 +4,7 @@ import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
 class RidgeView extends WatchUi.WatchFace {
@@ -22,6 +23,16 @@ class RidgeView extends WatchUi.WatchFace {
     private const SHIFT_Y = [-4, -3, 2, 3];
     private var sleeping = false;
     private var refreshAll = true;
+    private const WAKE_MS = 600;
+    private var wakeTimer = new Timer.Timer();
+    private var wakePending = false;
+    private var wakeStart = null;
+    private var sunX;
+    private var sunY;
+    private var stepDegrees = 0;
+    private var shownMinute;
+    private var shownSecond;
+    private var secondsX;
     private const HEART_TIP = [[125,348], [141,348], [133,357]];
 
     function initialize() {
@@ -34,13 +45,68 @@ class RidgeView extends WatchUi.WatchFace {
     }
 
     function onEnterSleep() as Void {
+        stopWake();
         sleeping = true;
         protectScreen = System.getDeviceSettings().requiresBurnInProtection;
     }
 
     function onExitSleep() as Void {
+        stopWake();
         sleeping = false;
         refreshAll = true;
+        wakePending = true;
+        WatchUi.requestUpdate();
+    }
+
+    function onHide() as Void {
+        stopWake();
+    }
+
+    private function stopWake() {
+        wakePending = false;
+        if (wakeStart != null) {
+            wakeTimer.stop();
+            wakeStart = null;
+        }
+    }
+
+    function wakeTick() as Void {
+        if (wakeStart != null && !sleeping) {
+            WatchUi.requestUpdate();
+        }
+    }
+
+    private function hasSun() {
+        return data.daylight != null && data.daylight >= 0 && data.daylight <= 1;
+    }
+
+    private function drawWakeFrame(dc, clock) {
+        var elapsed = System.getTimer() - wakeStart;
+        var done = elapsed >= WAKE_MS;
+        var t = done ? 1.0 : elapsed * 1.0 / WAKE_MS;
+        // Smoothstep uses elapsed time so delayed callbacks don't extend the motion.
+        var amount = t * t * (3 - 2 * t);
+        dc.setAntiAlias(true);
+        if (hasSun() && data.daylight > 0) {
+            // Restore just the track under the previous dot.
+            dc.setClip(sunX - 8, sunY - 8, 17, 17);
+            dc.setColor(GREY, Graphics.COLOR_BLACK);
+            dc.clear();
+            drawTrack(dc, GREY);
+            dc.clearClip();
+            drawDot(dc, data.daylight * amount);
+        }
+        if (data.progress != null && data.progress > 0) {
+            extendSteps(dc, data.progress * amount);
+        }
+        if (clock.sec != shownSecond) {
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+            dc.fillRectangle(secondsX - 20, 195, 40, 42);
+            drawSeconds(dc, clock.sec);
+        }
+        if (done) {
+            stopWake();
+        }
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -50,8 +116,20 @@ class RidgeView extends WatchUi.WatchFace {
             drawAlwaysOn(dc, clock);
             return;
         }
+        if (wakeStart != null && clock.min == shownMinute) {
+            drawWakeFrame(dc, clock);
+            return;
+        }
         data.refresh(clock, refreshAll);
         refreshAll = false;
+        if (wakePending) {
+            wakePending = false;
+            if ((hasSun() && data.daylight > 0) || (data.progress != null && data.progress > 0)) {
+                wakeStart = System.getTimer();
+                wakeTimer.start(method(:wakeTick), 50, true);
+            }
+        }
+        shownMinute = clock.min;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         dc.setAntiAlias(true);
@@ -63,13 +141,22 @@ class RidgeView extends WatchUi.WatchFace {
 
         label(dc, 204, 190, timeFont, data.timeText, Graphics.COLOR_WHITE);
         if (!sleeping) {
-            var right = 204 + dc.getTextWidthInPixels(data.timeText, timeFont) / 2;
-            label(dc, right + 22, 216, Graphics.FONT_TINY, clock.sec.format("%02d"), ACCENT);
+            secondsX = 226 + dc.getTextWidthInPixels(data.timeText, timeFont) / 2;
+            drawSeconds(dc, clock.sec);
         }
 
         drawBody(dc);
         drawSteps(dc);
         drawVitals(dc);
+        // A minute rollover needs fresh time and data even during the animation.
+        if (wakeStart != null) {
+            drawWakeFrame(dc, clock);
+        }
+    }
+
+    private function drawSeconds(dc, second) {
+        shownSecond = second;
+        label(dc, secondsX, 216, Graphics.FONT_TINY, second.format("%02d"), ACCENT);
     }
 
     // WatchFace supplies minute updates in sleep. Skip all sensor and weather reads.
@@ -103,17 +190,25 @@ class RidgeView extends WatchUi.WatchFace {
         dc.drawText(x, y, font, text, CENTER);
     }
 
+    private function drawTrack(dc, color) {
+        dc.setPenWidth(2);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(208, 208, 181, Graphics.ARC_CLOCKWISE, 150, 30);
+    }
+
+    private function drawDot(dc, fraction) {
+        var angle = (150 - 120 * fraction) * Math.PI / 180;
+        sunX = (208 + 181 * Math.cos(angle)).toNumber();
+        sunY = (208 - 181 * Math.sin(angle)).toNumber();
+        dc.setColor(ACCENT, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(sunX, sunY, 6);
+    }
+
     private function drawSun(dc) {
-        var fraction = data.daylight;
-        if (fraction != null) {
-            var daytime = fraction >= 0 && fraction <= 1;
-            dc.setPenWidth(2);
-            dc.setColor(daytime ? GREY : DIM, Graphics.COLOR_TRANSPARENT);
-            dc.drawArc(208, 208, 181, Graphics.ARC_CLOCKWISE, 150, 30);
-            if (daytime) {
-                var angle = (150 - 120 * fraction) * Math.PI / 180;
-                dc.setColor(ACCENT, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(208 + 181 * Math.cos(angle), 208 - 181 * Math.sin(angle), 6);
+        if (data.daylight != null) {
+            drawTrack(dc, hasSun() ? GREY : DIM);
+            if (hasSun()) {
+                drawDot(dc, wakeStart == null ? data.daylight : 0);
             }
         }
         label(dc, 91, 122, Graphics.FONT_XTINY, data.riseText, GREY);
@@ -137,17 +232,31 @@ class RidgeView extends WatchUi.WatchFace {
         label(dc, 141, 300, Graphics.FONT_SMALL, level == null ? "--" : level.toString(), color);
     }
 
-    private function drawSteps(dc) {
-        var fraction = data.progress;
-        if (fraction != null) {
-            dc.setPenWidth(3);
-            dc.setColor(fraction >= 1 ? ACCENT : DIM, Graphics.COLOR_TRANSPARENT);
+    private function extendSteps(dc, fraction) {
+        dc.setPenWidth(3);
+        if (fraction >= 1) {
+            dc.setColor(ACCENT, Graphics.COLOR_TRANSPARENT);
             dc.drawCircle(276, 289, 49);
-            if (fraction > 0 && fraction < 1) {
-                // Equal arc endpoints draw a complete circle, even for sub-degree progress.
-                var degrees = 1 + (358 * fraction).toNumber();
+        } else if (fraction > 0) {
+            var degrees = 1 + (358 * fraction).toNumber();
+            // Equal endpoints mean a full circle, so skip unchanged frames.
+            if (degrees > stepDegrees) {
                 dc.setColor(LIGHT, Graphics.COLOR_TRANSPARENT);
-                dc.drawArc(276, 289, 49, Graphics.ARC_CLOCKWISE, 90, (450 - degrees) % 360);
+                dc.drawArc(276, 289, 49, Graphics.ARC_CLOCKWISE,
+                    (450 - stepDegrees) % 360, (450 - degrees) % 360);
+                stepDegrees = degrees;
+            }
+        }
+    }
+
+    private function drawSteps(dc) {
+        stepDegrees = 0;
+        if (data.progress != null) {
+            dc.setPenWidth(3);
+            dc.setColor(DIM, Graphics.COLOR_TRANSPARENT);
+            dc.drawCircle(276, 289, 49);
+            if (wakeStart == null) {
+                extendSteps(dc, data.progress);
             }
         }
         label(dc, 276, 274, Graphics.FONT_XTINY, "STEPS", GREY);
