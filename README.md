@@ -2,6 +2,13 @@
 
 A clean digital watch face for the Garmin epix (Gen 2), written in Monkey C for Connect IQ. An arc across the top shows where the sun is between sunrise and sunset.
 
+<p>
+  <img src="docs/ridge.png" width="300" alt="Ridge with the wrist raised">
+  <img src="docs/ridge-always-on.png" width="300" alt="Ridge in always-on mode">
+</p>
+
+*Simulator screenshots: wrist raised (left) and always-on mode (right).*
+
 ## Features
 
 - **Sun arc** with sunrise and sunset times and a dot for the sun's current position.
