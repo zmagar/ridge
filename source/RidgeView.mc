@@ -20,7 +20,7 @@ class RidgeView extends WatchUi.WatchFace {
     private const LIGHT = 0xD6DADE;
     private const GREY = 0x9CA4AD;
     private const DIM = 0x41474E;
-    private const LOW = 0xFF817C;
+    private const LOW = 0xEF2020;
     private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
 
     private var data = new RidgeData();

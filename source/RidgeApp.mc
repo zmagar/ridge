@@ -13,6 +13,10 @@ class RidgeApp extends Application.AppBase {
         return [face];
     }
 
+    function getSettingsView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] or Null {
+        return [new RidgeSettingsMenu(), new RidgeSettingsDelegate()];
+    }
+
     function onSettingsChanged() as Void {
         if (face != null) {
             face.loadSettings();
